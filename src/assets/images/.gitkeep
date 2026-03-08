@@ -1,0 +1,6 @@
+# Assets Images Directory
+
+Place images here that will be imported in your components.
+These will be optimized and bundled by Vite.
+
+Usage: import myImage from '@/assets/images/your-image.png'

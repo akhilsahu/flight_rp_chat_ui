@@ -1,0 +1,6 @@
+# Public Images Directory
+
+Place static images here that don't need to be processed by Vite.
+These will be served directly from the root URL.
+
+Access via: /images/your-image.png
