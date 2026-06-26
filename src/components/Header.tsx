@@ -7,9 +7,15 @@ interface HeaderProps {
   onOpenDrawer: () => void;
   isLoggedIn?: boolean;
   onOpenLogin?: () => void;
+  onOpenProfile?: () => void;
 }
 
-export default function Header({ onOpenDrawer, isLoggedIn = false, onOpenLogin }: HeaderProps) {
+export default function Header({
+  onOpenDrawer,
+  isLoggedIn = false,
+  onOpenLogin,
+  onOpenProfile,
+}: HeaderProps) {
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const { theme, toggleTheme } = useTheme();
@@ -67,6 +73,18 @@ export default function Header({ onOpenDrawer, isLoggedIn = false, onOpenLogin }
                 </button>
                 {showProfileMenu && (
                   <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-slate-800 rounded-lg shadow-lg py-2 z-50">
+                    {onOpenProfile && (
+                      <button
+                        onClick={() => {
+                          setShowProfileMenu(false);
+                          onOpenProfile();
+                        }}
+                        className="w-full flex items-center gap-3 px-4 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors text-left"
+                      >
+                        <User className="w-4 h-4" />
+                        Profile
+                      </button>
+                    )}
                     <button
                       onClick={handleLogout}
                       disabled={isLoggingOut}

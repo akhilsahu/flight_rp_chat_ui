@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Header from './components/Header';
 import AppDrawer from './components/AppDrawer';
 import FlightSearchCard, { SearchData } from './components/FlightSearchCard';
@@ -6,13 +6,8 @@ import { ChatMessages, ChatInput, Message } from './components/ChatInterface';
 import SearchResults from './components/SearchResults';
 import SearchHistory from './components/SearchHistory';
 import LoginModal from './components/LoginModal';
-import { createClient } from '@supabase/supabase-js';
-import { onAuthStateChange } from './services/auth';
-
-const supabase = createClient(
-  import.meta.env.VITE_SUPABASE_URL,
-  import.meta.env.VITE_SUPABASE_ANON_KEY
-);
+import ProfilePage from './components/ProfilePage';
+import { supabase, onAuthStateChange } from './services/auth';
 
 interface SearchHistoryItem {
   id: string;
@@ -38,6 +33,14 @@ function App() {
   const [currentSearchId, setCurrentSearchId] = useState<string | null>(null);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
+
+  const currentSearchIdRef = useRef<string | null>(null);
+  const ensureChatSessionPromiseRef = useRef<Promise<string | null> | null>(null);
+
+  useEffect(() => {
+    currentSearchIdRef.current = currentSearchId;
+  }, [currentSearchId]);
 
   useEffect(() => {
     loadSearchHistory();
@@ -117,8 +120,47 @@ function App() {
     return null;
   };
 
+  /** Chat is keyed off search_history rows; create one when the user messages before any flight search. */
+  const ensureSearchForChat = async (): Promise<string | null> => {
+    if (currentSearchIdRef.current) return currentSearchIdRef.current;
+
+    if (!ensureChatSessionPromiseRef.current) {
+      ensureChatSessionPromiseRef.current = (async () => {
+        const { data, error } = await supabase
+          .from('search_history')
+          .insert({
+            search_number: nextSearchNumber,
+            from_location: 'Chat',
+            to_location: 'Assistant',
+            depart_date: new Date().toISOString().slice(0, 10),
+            travelers: 1,
+            cabin_class: 'Economy',
+          })
+          .select()
+          .single();
+
+        if (error || !data) {
+          console.error('ensureSearchForChat', error);
+          return null;
+        }
+
+        currentSearchIdRef.current = data.id;
+        setSearchHistory((prev) => [data, ...prev]);
+        setSelectedSearchNumber(data.search_number);
+        setNextSearchNumber((n) => n + 1);
+        setCurrentSearchId(data.id);
+        return data.id;
+      })().finally(() => {
+        ensureChatSessionPromiseRef.current = null;
+      });
+    }
+
+    return ensureChatSessionPromiseRef.current;
+  };
+
   const handleMessageSend = async (content: string) => {
-    if (!currentSearchId) return;
+    const searchId = await ensureSearchForChat();
+    if (!searchId) return;
 
     const userMessage: Message = {
       id: Date.now().toString(),
@@ -131,7 +173,7 @@ function App() {
     setChatVisible(true);
     setIsSearchCollapsed(true);
 
-    await saveMessageToDb(currentSearchId, content, 'user', 'chat');
+    await saveMessageToDb(searchId, content, 'user', 'chat');
 
     setTimeout(async () => {
       const aiResponse = `I understand you're looking for "${content}". Let me search for the best options for you. This is a demo response - in production, this would connect to a real flight search API to provide actual results with prices, airlines, and booking options.`;
@@ -142,7 +184,7 @@ function App() {
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, aiMessage]);
-      await saveMessageToDb(currentSearchId, aiResponse, 'assistant', 'chat');
+      await saveMessageToDb(searchId, aiResponse, 'assistant', 'chat');
     }, 1000);
   };
 
@@ -202,6 +244,7 @@ function App() {
         onOpenDrawer={() => setIsDrawerOpen(true)}
         isLoggedIn={isLoggedIn}
         onOpenLogin={() => setIsLoginModalOpen(true)}
+        onOpenProfile={() => setShowProfile(true)}
       />
 
       <LoginModal
@@ -214,72 +257,78 @@ function App() {
         onClose={() => setIsDrawerOpen(false)}
       />
 
-      {searchHistory.length > 0 && (
-        <SearchHistory
-          searches={searchHistory}
-          currentSearchNumber={selectedSearchNumber}
-          onSelectSearch={handleSelectSearch}
-        />
-      )}
-
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {!showResults ? (
-          <>
-            <div className="flex-1 overflow-y-auto">
-              <div className="pt-6 px-4">
-                <FlightSearchCard
-                  isCollapsed={isSearchCollapsed}
-                  onToggle={() => setIsSearchCollapsed(!isSearchCollapsed)}
-                  onSearch={handleSearch}
-                />
-              </div>
-
-              <ChatMessages
-                onMessageSend={handleMessageSend}
-                messages={messages}
-              />
-            </div>
-
-            <ChatInput
-              onMessageSend={handleMessageSend}
-              inputValue={inputValue}
-              setInputValue={setInputValue}
+      {showProfile ? (
+        <ProfilePage onClose={() => setShowProfile(false)} />
+      ) : (
+        <>
+          {searchHistory.length > 0 && (
+            <SearchHistory
+              searches={searchHistory}
+              currentSearchNumber={selectedSearchNumber}
+              onSelectSearch={handleSelectSearch}
             />
-          </>
-        ) : (
-          <>
-            <div className="flex-1 overflow-y-auto pr-0 sm:pr-16">
-              {currentSearchData && (
-                <SearchResults
-                  searchData={currentSearchData}
-                  chatVisible={true}
-                  onEditSearch={handleEditSearch}
-                  onSearch={handleSearch}
-                />
-              )}
+          )}
 
-              <div className="bg-white dark:bg-slate-800 border-t border-gray-200 dark:border-slate-700 shadow-lg">
-                <div className="max-w-7xl mx-auto">
+          <div className="flex-1 flex flex-col overflow-hidden">
+            {!showResults ? (
+              <>
+                <div className="flex-1 overflow-y-auto">
+                  <div className="pt-6 px-4">
+                    <FlightSearchCard
+                      isCollapsed={isSearchCollapsed}
+                      onToggle={() => setIsSearchCollapsed(!isSearchCollapsed)}
+                      onSearch={handleSearch}
+                    />
+                  </div>
+
                   <ChatMessages
                     onMessageSend={handleMessageSend}
                     messages={messages}
                   />
                 </div>
-              </div>
-            </div>
 
-            <div className="sticky bottom-0 bg-white dark:bg-slate-800 border-t border-gray-200 dark:border-slate-700 shadow-lg z-[10000]">
-              <div className="max-w-7xl mx-auto pr-0 sm:pr-16">
                 <ChatInput
                   onMessageSend={handleMessageSend}
                   inputValue={inputValue}
                   setInputValue={setInputValue}
                 />
-              </div>
-            </div>
-          </>
-        )}
-      </div>
+              </>
+            ) : (
+              <>
+                <div className="flex-1 overflow-y-auto pr-0 sm:pr-16">
+                  {currentSearchData && (
+                    <SearchResults
+                      searchData={currentSearchData}
+                      chatVisible={true}
+                      onEditSearch={handleEditSearch}
+                      onSearch={handleSearch}
+                    />
+                  )}
+
+                  <div className="bg-white dark:bg-slate-800 border-t border-gray-200 dark:border-slate-700 shadow-lg">
+                    <div className="max-w-7xl mx-auto">
+                      <ChatMessages
+                        onMessageSend={handleMessageSend}
+                        messages={messages}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="sticky bottom-0 bg-white dark:bg-slate-800 border-t border-gray-200 dark:border-slate-700 shadow-lg z-[10000]">
+                  <div className="max-w-7xl mx-auto pr-0 sm:pr-16">
+                    <ChatInput
+                      onMessageSend={handleMessageSend}
+                      inputValue={inputValue}
+                      setInputValue={setInputValue}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

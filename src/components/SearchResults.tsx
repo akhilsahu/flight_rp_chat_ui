@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { Plane, Clock, ChevronDown } from 'lucide-react';
+import { getAirlineLogoPath } from '../config/airlineLogos';
 import FlightSearchCard, { SearchData } from './FlightSearchCard';
 import { startFlightSearch, streamFlightResults } from '../utils/flightSearch';
 import { ClubbedFlightData, FlightData } from '../types/flight';
@@ -33,7 +34,7 @@ interface FilterState {
   };
 }
 
-export default function SearchResults({ searchData, chatVisible, onEditSearch, onSearch }: SearchResultsProps) {
+export default function SearchResults({ searchData, chatVisible, onSearch }: SearchResultsProps) {
   const [selectedFlights, setSelectedFlights] = useState<string[]>([]);
   const [flights, setFlights] = useState<ClubbedFlightData>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -707,6 +708,7 @@ export default function SearchResults({ searchData, chatVisible, onEditSearch, o
                 ];
                 const colorIndex = flightNo.charCodeAt(0) % airlineColors.length;
                 const gradient = airlineColors[colorIndex];
+                const airlineLogoPath = getAirlineLogoPath(flightDetails.Airline);
 
                 return (
                   <div
@@ -718,8 +720,16 @@ export default function SearchResults({ searchData, chatVisible, onEditSearch, o
                   >
                     <div className="flex flex-col gap-2">
                       <div className="flex items-center gap-2">
-                        <div className={`w-8 h-8 rounded-full bg-gradient-to-br ${gradient} flex items-center justify-center flex-shrink-0 shadow-lg`}>
-                          <Plane className="w-3.5 h-3.5 text-white" />
+                        <div className={`w-8 h-8 rounded-full overflow-hidden bg-gradient-to-br ${gradient} flex items-center justify-center flex-shrink-0 shadow-lg`}>
+                          {airlineLogoPath ? (
+                            <img
+                              src={airlineLogoPath}
+                              alt={flightDetails.Airline}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <Plane className="w-3.5 h-3.5 text-white" />
+                          )}
                         </div>
                         <div>
                           <p className="text-xs font-bold text-slate-900 dark:text-slate-100">{flightDetails.Airline}</p>
